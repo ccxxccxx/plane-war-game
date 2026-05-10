@@ -579,7 +579,7 @@ ok "游戏文件已写入: $INSTALL_DIR/index.html"
 info "创建 Nginx 虚拟主机配置..."
 
 NGINX_CONF_BODY="server {
-    listen ${SELECTED_PORT};
+    listen 0.0.0.0:${SELECTED_PORT};
     server_name _;
 
     root ${INSTALL_DIR};
@@ -649,20 +649,39 @@ if command -v ufw &>/dev/null && ufw status 2>/dev/null | grep -q "Status: activ
 fi
 
 # 9. 输出结果
-IP_ADDR=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "YOUR_SERVER_IP")
+# 优先尝试获取公网IP
+PUBLIC_IP=$(curl -s --max-time 5 http://checkip.amazonaws.com 2>/dev/null || \
+            curl -s --max-time 5 http://ifconfig.me 2>/dev/null || \
+            curl -s --max-time 5 http://api.ipify.org 2>/dev/null || \
+            echo "")
+LOCAL_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "")
 
 echo ""
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}    飞机大战部署成功！${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
-echo -e "  游戏地址: ${CYAN}http://${IP_ADDR}:${SELECTED_PORT}${NC}"
+
+if [[ -n "$PUBLIC_IP" ]]; then
+    echo -e "  公网地址: ${CYAN}http://${PUBLIC_IP}:${SELECTED_PORT}${NC}"
+fi
+if [[ -n "$LOCAL_IP" ]]; then
+    echo -e "  内网地址: ${CYAN}http://${LOCAL_IP}:${SELECTED_PORT}${NC}"
+fi
+
 echo -e "  本地访问: ${CYAN}http://localhost:${SELECTED_PORT}${NC}"
 echo ""
 echo -e "  文件位置: ${YELLOW}${INSTALL_DIR}${NC}"
 echo -e "  Nginx 配置: ${YELLOW}${NGINX_AVAILABLE}${NC}"
 echo -e "  访问日志: ${YELLOW}${LOG_PREFIX}-access.log${NC}"
 echo -e "  错误日志: ${YELLOW}${LOG_PREFIX}-error.log${NC}"
+echo ""
+
+# 安全组/防火墙排查提示
+echo -e "  ${YELLOW}【重要】如果外网无法访问，请检查：${NC}"
+echo -e "  1. 云服务器安全组：放行 TCP ${SELECTED_PORT} 端口"
+echo -e "  2. UFW 防火墙：sudo ufw allow ${SELECTED_PORT}/tcp"
+echo -e "  3. 服务器公网IP：curl http://checkip.amazonaws.com"
 echo ""
 echo -e "  ${YELLOW}卸载命令:${NC}"
 echo -e "  ${CYAN}sudo bash install.sh --uninstall${NC}"
